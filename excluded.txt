@@ -1,0 +1,19 @@
+# Conferences that must never be listed. The cleanup step removes them and
+# updates never add them back. One entry per line:
+#   Conference name                 that name, anywhere
+#   Conference name | City          that name, only in that city
+#   link: example.org               anything whose link or email is on that site
+
+# Outside finance, accounting and economics
+Interactive Marketing Research Conference   # marketing (London)
+Iscr Conference                             # clinical research
+Indiacom                                    # computing
+IEEE Indiscon                               # electronics
+
+# Commercial conference series
+International Conference on Behavioral Finance and Decision Sciences
+International Conference on Behavioral Finance and Investor Decision-Making
+International Conference on Behavioral Finance and Investor Psychology
+link: sciencecite.com
+International Conference on Accounting and Finance | Toronto   # not the Da Nang one
+link: iserd.co

@@ -13,6 +13,7 @@ import re
 import unicodedata
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Tuple
+from urllib.parse import urlparse
 
 from .models import CSV_FIELDS, Conference, drop_annual
 from .status import compute_status
@@ -158,9 +159,72 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _contact_host(contact: str) -> str:
+    """The web host of a link, or the domain of an email address."""
+    c = (contact or "").strip().lower()
+    if "@" in c and "://" not in c:
+        host = c.rsplit("@", 1)[1]
+    else:
+        host = urlparse(c if "://" in c else "https://" + c).hostname or ""
+    return host.removeprefix("www.")
+
+
+class Exclusions:
+    """Conferences that must never be listed, from excluded.txt.
+
+    One entry per line ("#" starts a comment):
+      ``Some Conference``             that name, anywhere
+      ``Some Conference | Toronto``   that name, only in that city
+      ``link: example.org``           anything whose link or email is on that site
+    Names compare like duplicates do (normalize_name), so case, punctuation
+    and "Annual" don't matter. The bot never writes this file.
+    """
+
+    def __init__(self, names: set, name_cities: set, hosts: set):
+        self.names, self.name_cities, self.hosts = names, name_cities, hosts
+
+    @classmethod
+    def load(cls, path: str) -> "Exclusions":
+        names, name_cities, hosts = set(), set(), set()
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except FileNotFoundError:
+            lines = []
+        for line in lines:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if line.lower().startswith("link:"):
+                hosts.add(_contact_host(line[5:]))
+            elif "|" in line:
+                name, city = line.split("|", 1)
+                name_cities.add((normalize_name(name), _city_key(city)))
+            else:
+                names.add(normalize_name(line))
+        return cls(names, name_cities, hosts)
+
+    def __contains__(self, conf: Conference) -> bool:
+        key = normalize_name(conf.name)
+        if key in self.names or (key, _city_key(conf.location)) in self.name_cities:
+            return True
+        host = _contact_host(conf.contact)
+        return bool(host) and any(host == h or host.endswith("." + h) for h in self.hosts)
+
+
 class CSVStore:
     def __init__(self, path: str):
         self.path = path
+        self._exclusions: Optional[Exclusions] = None
+        # Rows the last dedupe() dropped because excluded.txt lists them.
+        self.excluded_removed = 0
+
+    @property
+    def exclusions(self) -> "Exclusions":
+        if self._exclusions is None:
+            self._exclusions = Exclusions.load(
+                os.path.join(os.path.dirname(self.path) or ".", "excluded.txt"))
+        return self._exclusions
 
     def load(self) -> List[Conference]:
         if not os.path.exists(self.path):
@@ -270,6 +334,7 @@ class CSVStore:
         Returns ``(added, updated)`` counts.
         """
         existing = self.load()
+        incoming = [c for c in incoming if c not in self.exclusions]
         by_name: Dict[str, List[Conference]] = {}
         by_contact: Dict[str, List[Conference]] = {}
 
@@ -382,6 +447,9 @@ class CSVStore:
         position of its first member.
         """
         rows = self.load()
+        kept = [c for c in rows if c not in self.exclusions]
+        self.excluded_removed = len(rows) - len(kept)
+        rows = kept
         # Rows stored before "Annual" was dropped from names get the new name.
         for conf in rows:
             conf.name = drop_annual(conf.name)

@@ -413,3 +413,43 @@ def test_update_keeps_city_over_a_venue_name():
         assert store.load()[0].location == "Chapel Hill, NC"
     finally:
         os.path.exists(path) and os.unlink(path)
+
+
+def _store_with_exclusions(text):
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "excluded.txt"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return CSVStore(os.path.join(d, "conferences.csv"))
+
+
+def test_excluded_conferences_are_removed_and_never_added_back():
+    store = _store_with_exclusions(
+        "# comment\n"
+        "Indiacom   # computing\n"
+        "International Conference on Accounting and Finance | Toronto\n"
+        "link: iserd.co\n"
+        "link: mill.example\n")
+    store.save([
+        Conference(name="Indiacom", location="New Delhi, India", start_date="2027-04-07"),
+        Conference(name="International Conference on Accounting and Finance",
+                   location="Toronto, Canada", start_date="2027-01-28"),
+        # Same name in another city is a different, real conference.
+        Conference(name="International Conference on Accounting and Finance",
+                   location="Danang, Vietnam", start_date="2027-07-10"),
+        Conference(name="Behavioral Finance Summit", contact="team@mill.example",
+                   location="Prague, Czech Republic", start_date="2027-06-10"),
+        Conference(name="Global Finance Conference", contact="https://glofin.org/",
+                   location="Mexico City, Mexico", start_date="2027-06-14"),
+    ])
+    store.dedupe()
+    assert store.excluded_removed == 3
+    assert sorted((r.name, r.location) for r in store.load()) == [
+        ("Global Finance Conference", "Mexico City, Mexico"),
+        ("International Conference on Accounting and Finance", "Danang, Vietnam"),
+    ]
+    added, _ = store.upsert([
+        Conference(name="Indiacom", location="New Delhi, India", start_date="2028-04-07"),
+        Conference(name="Accounting Summit", contact="https://www.iserd.co/x",
+                   location="Paris, France", start_date="2028-01-01"),
+    ])
+    assert added == 0

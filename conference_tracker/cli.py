@@ -212,7 +212,8 @@ def cmd_refresh_status(config: Config, args: argparse.Namespace) -> int:
 def cmd_dedupe(config: Config, args: argparse.Namespace) -> int:
     store = CSVStore(config.csv_path)
     removed = store.dedupe()
-    print(f"Deduped {config.csv_path}: {removed} duplicate row(s) removed.")
+    print(f"Deduped {config.csv_path}: {removed} duplicate row(s) removed, "
+          f"{store.excluded_removed} excluded row(s) removed.")
     return 0
 
 
