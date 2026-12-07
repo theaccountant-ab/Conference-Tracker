@@ -2,7 +2,7 @@
 # Anything sensitive (passwords, API keys) is better set via environment
 # variables / .env than committed here. Env vars override these values.
 
-model: gemini-2.5-flash
+model: gemini-3.5-flash
 csv_path: conferences.csv
 
 # Optional GA4 Measurement ID (e.g. "G-XXXXXXXXXX"). When set, the generated

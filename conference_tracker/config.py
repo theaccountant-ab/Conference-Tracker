@@ -33,7 +33,7 @@ class MailboxConfig:
 @dataclass
 class Config:
     gemini_api_key: str = ""
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.5-flash"
     csv_path: str = "conferences.csv"
     # GA4 Measurement ID (e.g. "G-XXXXXXXXXX"). Public by design — when set, the
     # generated page loads Google Analytics and reports per-conference clicks.
@@ -81,7 +81,7 @@ def load_config(path: Optional[str] = None) -> Config:
             "GEMINI_API_KEY",
             _env("GOOGLE_API_KEY", data.get("gemini_api_key", "")),
         ),
-        model=_env("CT_MODEL", data.get("model", "gemini-2.5-flash")),
+        model=_env("CT_MODEL", data.get("model", "gemini-3.5-flash")),
         csv_path=_env("CT_CSV_PATH", data.get("csv_path", "conferences.csv")),
         ga_measurement_id=_env(
             "CT_GA_MEASUREMENT_ID", data.get("ga_measurement_id", "")
