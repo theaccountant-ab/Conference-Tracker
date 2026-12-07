@@ -19,6 +19,7 @@ from typing import Callable, Dict, Iterator, List, Optional, TypeVar
 from google import genai
 from google.genai import errors, types
 
+from .. import usage
 from .base import SourceDocument
 
 T = TypeVar("T")
@@ -39,6 +40,16 @@ Search for the most recent/upcoming edition. Quote the dates and deadlines \
 exactly as the sources state them, and include the URLs you relied on. If you \
 cannot find a credible source for this being a real conference, say so plainly.\
 """
+
+
+def is_billing_error(exc: Exception) -> bool:
+    """True if Gemini refused the call because the prepaid credits ran out (402).
+
+    Google sends it with status RESOURCE_EXHAUSTED, like a quota limit, but
+    unlike a daily limit it doesn't clear by itself: someone has to top up.
+    """
+    return (getattr(exc, "code", None) == 402
+            or "prepayment credits are depleted" in str(exc).lower())
 
 
 def is_quota_error(exc: Exception) -> bool:
@@ -190,6 +201,8 @@ class SearchSource:
         self.searched: List[str] = []
         # Names whose web research failed with an error other than quota.
         self.failed: List[str] = []
+        # Set when Gemini refused a call because the prepaid credits ran out.
+        self.billing_error = False
 
     def _research(self, name: str) -> str:
         """Search the web for one conference name and return the gathered text."""
@@ -203,6 +216,7 @@ class SearchSource:
                 max_output_tokens=self.max_tokens,
             ),
         )
+        usage.record(response)
         return (response.text or "").strip()
 
     def iter_documents(self) -> Iterator[SourceDocument]:
@@ -219,6 +233,10 @@ class SearchSource:
             try:
                 text = call_with_retry(lambda: self._research(name), repr(name))
             except errors.APIError as exc:
+                if is_billing_error(exc):
+                    print(f"  ! Gemini credits are used up at {name!r}: {exc}; stopping this run.")
+                    self.billing_error = True
+                    return
                 if is_quota_error(exc):
                     print(f"  ! quota exhausted at {name!r}: {describe_quota_error(exc)}; "
                           "stopping this run.")

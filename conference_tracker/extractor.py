@@ -16,6 +16,7 @@ from typing import List, Optional
 from google import genai
 from google.genai import errors, types
 
+from . import usage
 from .models import ExtractedConference, ExtractedConferenceList
 
 # Gemini's free tier occasionally returns these when briefly overloaded or
@@ -125,6 +126,7 @@ def _extract_once(
             response = client.models.generate_content(
                 model=model, contents=contents, config=config
             )
+            usage.record(response)
             break
         except errors.APIError as exc:
             transient = getattr(exc, "code", None) in _TRANSIENT_CODES
