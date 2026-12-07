@@ -70,11 +70,16 @@ def run_source(config: Config, source: Source) -> int:
     client = _client(config)
     store = CSVStore(config.csv_path)
 
+    from . import usage
     from .sources.search_source import (
         call_with_retry,
         describe_quota_error,
+        is_billing_error,
         is_quota_error,
     )
+
+    usage.reset()
+    billing_error = False
 
     found: List[Conference] = []
     n_docs = 0
@@ -89,6 +94,11 @@ def run_source(config: Config, source: Source) -> int:
         except errors.APIError as exc:
             # Leave the document unprocessed (e.g. email stays unread) so the
             # next run retries it instead of silently dropping it.
+            if is_billing_error(exc):
+                print(f"  ! Gemini credits are used up while extracting {doc.origin}: "
+                      f"{exc}; stopping this run.")
+                billing_error = True
+                break
             if is_quota_error(exc):
                 print(f"  ! quota exhausted while extracting {doc.origin}: "
                       f"{describe_quota_error(exc)}; stopping this run.")
@@ -128,6 +138,13 @@ def run_source(config: Config, source: Source) -> int:
         f"{added} added, {updated} updated, {len(found)} conference(s) extracted, "
         f"{skipped} skipped for missing location/deadline."
     )
+    print(usage.summary())
+    # Unlike a daily limit, used-up credits don't clear by themselves; fail
+    # the run so GitHub emails the repository owner to top up in AI Studio.
+    if billing_error or getattr(source, "billing_error", False):
+        print("\n! The Gemini API's prepaid credits are used up; top up on the "
+              "AI Studio billing page.")
+        return 1
     # Every Gemini call failing (not merely running out of quota) means
     # something is broken, like the API change that silently stopped every
     # run for six days. Exit non-zero so the workflow run fails and GitHub

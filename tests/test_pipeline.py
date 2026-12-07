@@ -319,3 +319,64 @@ def test_blocked_link_does_not_replace_an_official_one(monkeypatch):
         url="https://listing.example/conferences/jackson-hole"), source="search:x")
     store.upsert([update])
     assert store.load()[0].contact == "https://www.conftool.org/jhfinance2027"
+
+
+class _NoCredits(errors.APIError):
+    def __init__(self):
+        Exception.__init__(self, "402 RESOURCE_EXHAUSTED. {'error': {'code': 402, 'message': "
+                                 "'Your prepayment credits are depleted.'}}")
+        self.code = 402
+
+
+def test_used_up_credits_stop_the_run_and_fail_it(monkeypatch):
+    calls = []
+
+    def extract(client, model, text):
+        calls.append(text)
+        if text == "ok":
+            return []
+        raise _NoCredits()
+
+    monkeypatch.setattr(extractor, "extract_conferences", extract)
+    monkeypatch.setattr(cli, "_client", lambda config: None)
+    cfg = Config(csv_path=os.path.join(tempfile.mkdtemp(), "c.csv"))
+    src = _Src(["ok", "no-credits", "never-reached"])
+    # Even though one document went through, used-up credits fail the run
+    # (a daily limit would not), so GitHub emails the owner to top up.
+    assert cli.run_source(cfg, src) == 1
+    assert "never-reached" not in calls
+    assert src.done == ["ok"]
+
+
+def test_used_up_credits_during_web_search_fail_the_run(monkeypatch):
+    from conference_tracker.sources.search_source import SearchSource
+
+    class _Models:
+        def generate_content(self, **_):
+            raise _NoCredits()
+
+    class _Client:
+        models = _Models()
+
+    monkeypatch.setattr(cli, "_client", lambda config: _Client())
+    source = SearchSource(_Client(), "m", ["A Conference", "B Conference"])
+    cfg = Config(csv_path=os.path.join(tempfile.mkdtemp(), "c.csv"))
+    assert cli.run_source(cfg, source) == 1
+    assert source.billing_error and source.failed == []
+
+
+def test_usage_totals_count_tokens_and_google_searches():
+    from types import SimpleNamespace as NS
+
+    from conference_tracker import usage
+
+    usage.reset()
+    usage.record(NS(usage_metadata=NS(prompt_token_count=100, candidates_token_count=40,
+                                      thoughts_token_count=10, tool_use_prompt_token_count=0),
+                    candidates=[NS(grounding_metadata=NS(web_search_queries=["a", "b", "c"]))]))
+    usage.record(NS(usage_metadata=NS(prompt_token_count=50, candidates_token_count=5,
+                                      thoughts_token_count=None, tool_use_prompt_token_count=None),
+                    candidates=[NS(grounding_metadata=None)]))
+    text = usage.summary()
+    assert "2 call(s), 3 Google search(es)" in text
+    assert "150 input" in text and "45 output" in text and "10 thinking" in text
