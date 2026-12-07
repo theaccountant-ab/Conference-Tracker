@@ -92,6 +92,22 @@ def test_describe_quota_error_names_the_limit_and_retry_time():
     assert "retry in 6h50m, about 00:00 UTC" in msg
 
 
+def test_describe_quota_error_keeps_the_whole_error_without_a_quota_id():
+    from conference_tracker.sources.search_source import describe_quota_error
+
+    payload = (
+        "429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded "
+        "your current quota, please check your plan and billing details. For more "
+        "information on this error, head to: https://ai.google.dev/gemini-api/docs/"
+        "rate-limits.', 'status': 'RESOURCE_EXHAUSTED',\n 'details': [{'reason': "
+        "'SEARCH_GROUNDING_QUOTA'}]}}"
+    )
+    msg = describe_quota_error(Exception(payload))
+    assert "please check your plan and billing details" in msg
+    assert "SEARCH_GROUNDING_QUOTA" in msg  # nothing past the first 200 characters is lost
+    assert "\n" not in msg
+
+
 def _quota_exc(quota_id, retry="12s"):
     exc = _Quota()
     exc.args = (f"429 RESOURCE_EXHAUSTED. {{'violations': [{{'quotaId': '{quota_id}', "
