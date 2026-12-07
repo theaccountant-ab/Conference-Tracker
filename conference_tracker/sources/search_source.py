@@ -114,17 +114,22 @@ def describe_quota_error(exc: Exception, now: Optional[datetime] = None) -> str:
     Pulls the quota id, limit, model and Google's suggested retry delay out of
     the error payload, e.g. "daily limit (GenerateRequestsPerDayPerProjectPer
     Model-FreeTier: 20 requests, gemini-2.5-flash); retry in 6h50m, about
-    00:00 UTC". Falls back to the start of the error message.
+    00:00 UTC". Without a quota id (Google sometimes sends only "You exceeded
+    your current quota, please check your plan and billing details"), the
+    whole error is returned, so the log shows everything Google said.
     """
     text = str(exc)
     quota_id = _field(text, "quotaId")
     if not quota_id:
-        return text.splitlines()[0][:200] if text else "no details"
+        return " ".join(text.split())[:3000] if text else "no details"
     kind = ("daily limit" if "PerDay" in quota_id
             else "per-minute limit" if "PerMinute" in quota_id else "quota limit")
     value, model = _field(text, "quotaValue"), _field(text, "model")
     extra = ", ".join(x for x in (f"{value} requests" if value else "", model) if x)
     summary = f"{kind} ({quota_id}: {extra})" if extra else f"{kind} ({quota_id})"
+    metric = _field(text, "quotaMetric")
+    if metric:
+        summary += f" [{metric}]"
     delay = _field(text, "retryDelay").rstrip("s")
     if delay.replace(".", "", 1).isdigit():
         secs = int(float(delay))
