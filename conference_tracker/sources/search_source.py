@@ -214,6 +214,10 @@ class SearchSource:
                 # and grounds its answer in the results.
                 tools=[types.Tool(google_search=types.GoogleSearch())],
                 max_output_tokens=self.max_tokens,
+                # Unrestricted thinking cost ~1,300 billed tokens and 6 Google
+                # searches per name; "low" used none and 2 searches, and the
+                # extracted details came out the same.
+                thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
             ),
         )
         usage.record(response)

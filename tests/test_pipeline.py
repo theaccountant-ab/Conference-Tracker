@@ -380,3 +380,22 @@ def test_usage_totals_count_tokens_and_google_searches():
     text = usage.summary()
     assert "2 call(s), 3 Google search(es)" in text
     assert "150 input" in text and "45 output" in text and "10 thinking" in text
+
+
+def test_web_research_keeps_thinking_low():
+    from conference_tracker.sources.search_source import SearchSource
+    from google.genai import types
+
+    seen = {}
+
+    class _Models:
+        def generate_content(self, **kwargs):
+            seen.update(kwargs)
+            from types import SimpleNamespace as NS
+            return NS(text="found it", usage_metadata=None, candidates=[])
+
+    class _Client:
+        models = _Models()
+
+    assert SearchSource(_Client(), "m", [])._research("X Conference") == "found it"
+    assert seen["config"].thinking_config.thinking_level == types.ThinkingLevel.LOW
