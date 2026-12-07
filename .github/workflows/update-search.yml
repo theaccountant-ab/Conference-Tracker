@@ -10,15 +10,15 @@ name: Update conferences (web search)
 # which SSRN is retiring at the end of 2026.
 #
 # Each run first narrows watchlist.txt to the conferences that are *due* —
-# those without an upcoming edition already on file — then web-searches just
-# those. It shares the free-tier GEMINI_API_KEY with the daily job, so the
-# daily quota caps how many are researched per run; a large watchlist is worked
-# through over successive days. Also runnable on demand via workflow_dispatch.
+# those without an upcoming edition already on file — then web-searches up to
+# 15 of them, longest-ago-searched first, so the watchlist is worked through
+# over successive days (each name about every three weeks, and never within 20
+# days of its last search). The calls are paid
+# from the Gemini API's prepaid credits (about 0.25 cents per name). Also
+# runnable on demand via workflow_dispatch.
 on:
   # Daily, a few hours after the email job (update.yml, 06:00 UTC) so the two
-  # don't contend for the shared Gemini free-tier quota at the same instant.
-  # Each run narrows to conferences not yet on file and researches up to the
-  # daily quota, so a large watchlist is worked through over successive days.
+  # don't write conferences.csv at the same time.
   schedule:
     - cron: "0 10 * * *" # 10:00 UTC daily
   workflow_dispatch:
@@ -34,7 +34,7 @@ on:
       limit:
         description: "Max names to research this run (each uses about 2 Gemini requests)."
         required: false
-        default: "8"
+        default: "15"
 
 # Avoid colliding with the other jobs if two try to write conferences.csv at once.
 concurrency:
@@ -60,16 +60,16 @@ jobs:
         env:
           WATCHLIST: ${{ github.event.inputs.file || 'watchlist.txt' }}
           SEARCH_ALL: ${{ github.event.inputs.all || 'false' }}
-          LIMIT: ${{ github.event.inputs.limit || '8' }}
+          LIMIT: ${{ github.event.inputs.limit || '15' }}
         run: |
           # Rotate through the whole watchlist: never-searched and
           # longest-ago-searched names first (tracked in search_state.csv),
-          # capped to what the free daily Gemini quota can cover.
+          # 15 a day. Names searched in the last 20 days are left out.
           if [ "$SEARCH_ALL" = "true" ]; then
             cp "$WATCHLIST" due.txt
           else
             python scripts/due_watchlist.py "$WATCHLIST" conferences.csv \
-              --state search_state.csv --limit "$LIMIT" > due.txt
+              --state search_state.csv --limit "$LIMIT" --skip-days 20 > due.txt
           fi
           echo "Due conferences to search: $(grep -c . due.txt || echo 0)"
 
