@@ -453,3 +453,14 @@ def test_excluded_conferences_are_removed_and_never_added_back():
                    location="Paris, France", start_date="2028-01-01"),
     ])
     assert added == 0
+
+
+def test_same_words_with_a_different_event_word_are_one_event():
+    from conference_tracker.store import same_event_name
+
+    assert same_event_name("Risk Theory Society Meeting", "Risk Theory Society Seminar")
+    # Extra words still keep a doctoral seminar or workshop apart.
+    assert not same_event_name("European Financial Management Association Meeting",
+                               "European Financial Management Merton H. Miller Doctoral Student Seminar")
+    assert not same_event_name("FIRS Conference",
+                               "Financial Intermediation Research Society Doctoral Workshop")
