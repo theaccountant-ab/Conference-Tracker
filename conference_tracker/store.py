@@ -126,11 +126,17 @@ def same_event_name(a: str, b: str) -> bool:
     do "ASU Sonoran Winter Real Estate Conference" and "ASU Sonoran Winter
     Finance Conference" (different fields). A name written as an acronym
     matches its spelled-out form: "FIRS Conference" and "Financial
-    Intermediation Research Society Conference".
+    Intermediation Research Society Conference". Names whose distinctive
+    words are identical match whatever the event word ("Risk Theory Society
+    Meeting" / "Risk Theory Society Seminar").
     """
     words_a, events_a = _name_tokens(a)
     words_b, events_b = _name_tokens(b)
     core_a, core_b = set(words_a), set(words_b)
+    # Exactly the same distinctive words: only the event word differs, as in
+    # "Risk Theory Society Meeting" and "Risk Theory Society Seminar".
+    if core_a and core_a == core_b:
+        return True
     if events_a and events_b and _event_kinds(events_a).isdisjoint(_event_kinds(events_b)):
         return False
     fields_a = {_FIELD_WORDS[t] for t in core_a if t in _FIELD_WORDS}
