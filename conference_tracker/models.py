@@ -115,6 +115,27 @@ def drop_annual(name: str) -> str:
     return s if len(words) >= 2 else name
 
 
+# A trailing " / Conference" or " / AEA Meeting" is just a second name for the
+# same event ("Western Finance Association Meeting / Conference"). A slash
+# between organizers ("New York Fed / NYU Stern Conference on ...") is part of
+# the name and stays: only a short last part (up to three words) that ends in
+# an event word is dropped.
+_SLASH_ALTERNATIVE = re.compile(r"^(.*\S)\s+/\s+((?:\S+\s+){0,2}\S+)$")
+_ALTERNATIVE_EVENT_WORDS = {
+    "conference", "meeting", "meetings", "symposium", "workshop", "seminar",
+    "summit", "forum", "congress", "colloquium",
+}
+
+
+def drop_slash_alternative(name: str) -> str:
+    """Remove a short trailing " / <other name>" from a conference name."""
+    name = (name or "").strip()
+    m = _SLASH_ALTERNATIVE.match(name)
+    if m and m.group(2).split()[-1].lower() in _ALTERNATIVE_EVENT_WORDS:
+        return m.group(1)
+    return name
+
+
 def clean_conference_name(name: str) -> str:
     """Drop edition numbers, years, "Annual" and parenthetical abbreviations.
 
@@ -135,7 +156,7 @@ def clean_conference_name(name: str) -> str:
     s = _PAREN_ACRONYM.sub("", s)
     s = re.sub(r"\s+([,)])", r"\1", s)        # no space before , or )
     s = re.sub(r"\s{2,}", " ", s)              # collapse runs of whitespace
-    return drop_annual(s.strip(" -–,|"))
+    return drop_slash_alternative(drop_annual(s.strip(" -–,|")))
 
 
 # Short joining words kept lowercase in Title Case (unless first/last word).

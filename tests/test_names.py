@@ -107,3 +107,16 @@ def test_keeps_annual_where_it_is_part_of_the_name():
     assert drop_annual("Semi-Annual Banking Workshop") == "Semi-Annual Banking Workshop"
     assert drop_annual("Annual Conference") == "Annual Conference"
     assert drop_annual("The Annual Meeting") == "The Annual Meeting"
+
+
+def test_drops_a_short_slash_alternative_but_keeps_organizer_slashes():
+    from conference_tracker.models import drop_slash_alternative as drop
+
+    assert drop("Western Finance Association Meeting / Conference") == (
+        "Western Finance Association Meeting")
+    assert drop("Allied Social Science Associations Meeting / AEA Meeting") == (
+        "Allied Social Science Associations Meeting")
+    for keep in ["New York Fed / NYU Stern Conference on Financial Intermediation",
+                 "CEMLA / Dallas Fed / IBEFA Financial Stability Workshop",
+                 "RAPS/RCFS Europe Conference"]:
+        assert drop(keep) == keep
