@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from .models import CSV_FIELDS, Conference, drop_annual
+from .models import CSV_FIELDS, Conference, drop_annual, drop_slash_alternative
 from .status import compute_status
 
 
@@ -33,7 +33,7 @@ def normalize_name(name: str) -> str:
     The word "Annual" is ignored, so names from before it was dropped from
     stored names (and watchlist or tracked names that still carry it) match.
     """
-    name = drop_annual(name.split("|", 1)[0])
+    name = drop_slash_alternative(drop_annual(name.split("|", 1)[0]))
     name = name.lower()
     name = re.sub(r"['‘’ʻʼ`]", "", name)  # drop apostrophes (no space)
     name = re.sub(r"[^a-z0-9 ]+", " ", name)
@@ -456,9 +456,10 @@ class CSVStore:
         kept = [c for c in rows if c not in self.exclusions]
         self.excluded_removed = len(rows) - len(kept)
         rows = kept
-        # Rows stored before "Annual" was dropped from names get the new name.
+        # Rows stored before "Annual" and " / <other name>" were dropped from
+        # names get the new name.
         for conf in rows:
-            conf.name = drop_annual(conf.name)
+            conf.name = drop_slash_alternative(drop_annual(conf.name))
         by_name: Dict[Tuple[str, str], Conference] = {}
         by_contact: Dict[Tuple[str, str], Conference] = {}
         by_day_city: Dict[Tuple[str, str], List[Conference]] = {}

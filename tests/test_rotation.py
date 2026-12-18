@@ -70,3 +70,13 @@ def test_participation_rows_are_ordered_by_conference_date():
     ])
     data = json.loads(re.search(r"const DATA = (\[.*?\]);", html, re.S).group(1))
     assert [d["name"] for d in data] == ["Soon Conf", "Late Conf"]
+
+
+def test_listing_without_a_link_is_searched_again():
+    wl, csvp = _files(["Linked Conf", "Bare Conf"], [
+        'Linked Conf,https://linked.example,"Boston, MA",2027-01-15,Submission,'
+        '2027-05-05,2027-05-06,2026-12-01T00:00:00Z,search:Linked Conf',
+        'Bare Conf,,"Paris, France",2027-01-15,Submission,'
+        '2027-05-05,2027-05-06,2026-12-01T00:00:00Z,search:Bare Conf',
+    ])
+    assert due_names(wl, csvp, {}, today=date(2026, 12, 18)) == ["Bare Conf"]

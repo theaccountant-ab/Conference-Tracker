@@ -5,7 +5,8 @@ A name is *covered* (skipped) when we already have an upcoming edition on file:
 a non-Ended row whose name matches it, or a non-Ended row that a previous web
 search for that exact name produced (``source == "search:<name>"``). The second
 check matters because a watchlist name like "11th Northeastern Finance
-Conference, May 5-7, 2027, Boston" is stored under a cleaner name.
+Conference, May 5-7, 2027, Boston" is stored under a cleaner name. A row with
+no link or email doesn't count, so the search comes back to fill one in.
 
 Every other name is a candidate. To make sure the whole watchlist gets covered
 over time (rather than the same names at the top of the file every day), the
@@ -59,6 +60,8 @@ def due_names(
             for row in csv.DictReader(fh):
                 if (row.get("status") or "") == ENDED:
                     continue
+                if not (row.get("contact") or "").strip():
+                    continue  # listed without a link: search again to find one
                 upcoming_names.add(normalize_name(row.get("name", "")))
                 src = row.get("source") or ""
                 if src.startswith("search:"):
