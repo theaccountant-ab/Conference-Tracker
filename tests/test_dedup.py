@@ -464,3 +464,36 @@ def test_same_words_with_a_different_event_word_are_one_event():
                                "European Financial Management Merton H. Miller Doctoral Student Seminar")
     assert not same_event_name("FIRS Conference",
                                "Financial Intermediation Research Society Doctoral Workshop")
+
+
+def test_dedupe_matches_on_the_name_a_search_was_run_for():
+    store, path = _store()
+    try:
+        store.save([
+            Conference(name="Experimental Research in Management Accounting: Summer School",
+                       contact="https://www.exrima.org/de/summerschool", location="Bochum, Germany",
+                       submission_deadline="2027-03-15", start_date="2027-06-22", source="email:x"),
+            Conference(name="Exrima Summer School", contact="https://www.exrima.org",
+                       location="Bochum, Germany", submission_deadline="2027-03-15",
+                       start_date="2027-06-22",
+                       source="search:Experimental Research in Management Accounting"),
+        ])
+        assert store.dedupe() == 1
+        assert len(store.load()) == 1
+    finally:
+        os.path.exists(path) and os.unlink(path)
+
+
+def test_vague_search_name_does_not_merge_conflicting_conferences():
+    store, path = _store()
+    try:
+        store.save([
+            Conference(name="Asu Sonoran Winter Real Estate Conference", location="Scottsdale, AZ",
+                       start_date="2027-02-04", source="search:Asu Sonoran Winter Conference"),
+            Conference(name="Asu Sonoran Winter Finance Conference", location="Scottsdale, AZ",
+                       start_date="2027-02-04", source="search:Asu Sonoran Winter Conference"),
+        ])
+        assert store.dedupe() == 0
+        assert len(store.load()) == 2
+    finally:
+        os.path.exists(path) and os.unlink(path)
