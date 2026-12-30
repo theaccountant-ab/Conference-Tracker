@@ -115,6 +115,43 @@ def _spells_acronym(short: List[str], long: List[str]) -> bool:
     return any(len(w) >= 3 and w not in long and w in initials for w in short)
 
 
+def _names_conflict(a: str, b: str) -> bool:
+    """True if two names are clearly different events: a different kind of
+    event (a meeting vs a seminar) or a different field (finance vs real
+    estate)."""
+    words_a, events_a = _name_tokens(a)
+    words_b, events_b = _name_tokens(b)
+    if events_a and events_b and _event_kinds(events_a).isdisjoint(_event_kinds(events_b)):
+        return True
+    fields_a = {_FIELD_WORDS[t] for t in words_a if t in _FIELD_WORDS}
+    fields_b = {_FIELD_WORDS[t] for t in words_b if t in _FIELD_WORDS}
+    return bool(fields_a and fields_b and fields_a.isdisjoint(fields_b))
+
+
+def _search_aliases(conf: Conference) -> List[str]:
+    """The row's name, plus the watchlist name a web search used to find it."""
+    names = [conf.name]
+    if conf.source.startswith("search:"):
+        names.append(conf.source[len("search:"):])
+    return names
+
+
+def same_event_via_search(a: Conference, b: Conference) -> bool:
+    """True if one row's name matches the name the other row was searched by.
+
+    An email may give "Experimental Research in Management Accounting: Summer
+    School" while a search for "Experimental Research in Management
+    Accounting" comes back as "Exrima Summer School". Rows whose own names
+    conflict (ASU Sonoran Winter Real Estate vs Finance, both found by a
+    search for "ASU Sonoran Winter Conference") never match this way.
+    """
+    if _names_conflict(a.name, b.name):
+        return False
+    return any(same_event_name(x, y)
+               for x in _search_aliases(a) for y in _search_aliases(b)
+               if (x, y) != (a.name, b.name))
+
+
 def same_event_name(a: str, b: str) -> bool:
     """True if two names plausibly describe the same event.
 
@@ -137,11 +174,7 @@ def same_event_name(a: str, b: str) -> bool:
     # "Risk Theory Society Meeting" and "Risk Theory Society Seminar".
     if core_a and core_a == core_b:
         return True
-    if events_a and events_b and _event_kinds(events_a).isdisjoint(_event_kinds(events_b)):
-        return False
-    fields_a = {_FIELD_WORDS[t] for t in core_a if t in _FIELD_WORDS}
-    fields_b = {_FIELD_WORDS[t] for t in core_b if t in _FIELD_WORDS}
-    if fields_a and fields_b and fields_a.isdisjoint(fields_b):
+    if _names_conflict(a, b):
         return False
     if not core_a or not core_b:
         return False
@@ -491,7 +524,8 @@ class CSVStore:
                 primary = by_contact.get(ck)
             if primary is None and day_city(conf) is not None:
                 primary = next((c for c in by_day_city.get(day_city(conf), [])
-                                if same_event_name(c.name, conf.name)), None)
+                                if same_event_name(c.name, conf.name)
+                                or same_event_via_search(c, conf)), None)
             if primary is None:
                 result.append(conf)
                 register(conf)
